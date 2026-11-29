@@ -32,6 +32,7 @@
   const hash = new URLSearchParams(location.hash.slice(1));
   const token = query.get('token_hash');
   const code = query.get('code');
+  const manualReturn = query.get('open_app') === 'manual';
   const type = query.get('type') || 'email';
 
   const button = el('verify');
@@ -45,6 +46,14 @@
   const help = el('return-help');
   const appButton = ['Return to AURELIA','Kembali ke AURELIA','返回 AURELIA'][language];
   openApp.textContent = appButton;
+  const verifiedKey = 'aurelia.email-verified-return';
+  if (/Android/i.test(navigator.userAgent)) {
+    const fallback = new URL(location.pathname, location.origin);
+    fallback.searchParams.set('open_app', 'manual');
+    openApp.href = 'intent://open/login#Intent;scheme=aurelia-wedding;' +
+      'package=com.example.fyp;S.browser_fallback_url=' +
+      encodeURIComponent(fallback.href) + ';end';
+  }
   help.textContent = [
     'If the app does not open, open AURELIA on your phone and sign in.',
     'Jika aplikasi tidak dibuka, buka AURELIA pada telefon anda dan log masuk.',
@@ -60,6 +69,26 @@
   };
   if (query.has('error') || hash.has('error') || query.has('error_description') || hash.has('error_description')) {
     fail();
+    return;
+  }
+  if (manualReturn && !token && !code && !hash.has('access_token')) {
+    let verified = false;
+    try {
+      const until = Number(sessionStorage.getItem(verifiedKey));
+      verified = until > Date.now();
+      sessionStorage.removeItem(verifiedKey);
+    } catch (_) { /* Browsers may disable session storage. */ }
+    if (verified) {
+      paint('success', '✓', 'success', 'successBody');
+    } else {
+      paint('', '?', 'unknown', 'legacy');
+    }
+    help.textContent = [
+      'Open AURELIA from your phone’s home screen and sign in. If you have an older version, update the app first.',
+      'Buka AURELIA dari skrin utama telefon dan log masuk. Kemas kini aplikasi jika anda menggunakan versi lama.',
+      '请从手机主屏幕打开 AURELIA 并登录。如果应用版本较旧，请先更新。'
+    ][language];
+    help.hidden = false;
     return;
   }
   const endpoint = 'https://bfdgzrgeybajylosxxxz.supabase.co/auth/v1';
@@ -92,6 +121,9 @@
       if (!confirmed.ok) return fail();
       if (!(await confirmed.json()).email_confirmed_at) return fail();
       paint('success', '✓', 'success', 'successBody');
+      try {
+        sessionStorage.setItem(verifiedKey, String(Date.now() + 5 * 60 * 1000));
+      } catch (_) { /* The manual return instructions are still available. */ }
       showAppLink();
       // The browser needs no continuing session. Do not store or pass tokens to the app.
       void fetch(endpoint + '/logout?scope=local', {method: 'POST', headers, cache: 'no-store'})
