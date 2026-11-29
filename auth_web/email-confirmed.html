@@ -18,11 +18,12 @@
     <p id="message"></p>
   </div>
   <button id="verify" type="button" hidden>Verify your email</button>
+  <a id="open-app" href="aurelia-wedding://open/login" hidden>Return to AURELIA</a>
+  <p id="return-help" hidden>If the app does not open, open AURELIA from your phone and sign in.</p>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
-  const copy = {"checking":["Checking your email link…","Menyemak pautan e-mel anda…","正在检查您的邮箱链接…"],"ready":["Verify your email","Sahkan e-mel anda","验证您的邮箱"],"readyBody":["Press the button below to confirm your email address.","Tekan butang di bawah untuk mengesahkan alamat e-mel anda.","请点击下方按钮确认您的电子邮箱。"],"success":["Email verified","E-mel disahkan","邮箱已验证"],"successBody":["Your email is confirmed. You can now return to AURELIA and sign in.","E-mel anda telah disahkan. Kembali ke AURELIA dan log masuk.","您的邮箱已确认。现在可以返回 AURELIA 登录。"],"accepted":["Email change link accepted","Pautan pertukaran e-mel diterima","邮箱变更链接已确认"],"acceptedBody":["If AURELIA sent a link to your other email address, open that link too to finish changing your email.","Jika AURELIA menghantar pautan ke alamat e-mel anda yang lain, buka pautan itu juga untuk melengkapkan pertukaran.","如果 AURELIA 也向您的另一邮箱发送了链接，请打开该链接以完成变更。"],"unknown":["Verification status unknown","Status pengesahan belum diketahui","验证状态未知"],"legacy":["Return to AURELIA and try signing in. If AURELIA says your email still needs verification, request a new email and open its link.","Kembali ke AURELIA dan cuba log masuk. Jika e-mel masih perlu disahkan, minta e-mel baharu dan buka pautannya.","请返回 AURELIA 尝试登录。如果应用提示邮箱仍需验证，请重新发送验证邮件并打开新链接。"],"failed":["Email could not be verified","E-mel tidak dapat disahkan","邮箱验证未完成"],"failedBody":["Open the most recent confirmation email. If the link expired or was already used, return to AURELIA to request a new one.","Buka e-mel pengesahan terkini. Jika pautan tamat tempoh atau telah digunakan, kembali ke AURELIA untuk meminta pautan baharu.","请打开最新的验证邮件。如果链接已过期或已使用，请返回 AURELIA 请求新链接。"],"offline":["Check your connection and reopen the link in your confirmation email.","Semak sambungan anda dan buka semula pautan dalam e-mel pengesahan.","请检查网络连接，然后重新打开验证邮件中的链接。"],"return":["Return to AURELIA","Kembali ke AURELIA","返回 AURELIA"]};
+  const copy = {"checking":["Checking your email link…","Menyemak pautan e-mel anda…","正在检查您的邮箱链接…"],"ready":["Verify your email","Sahkan e-mel anda","验证您的邮箱"],"readyBody":["Press the button below to confirm your email address.","Tekan butang di bawah untuk mengesahkan alamat e-mel anda.","请点击下方按钮确认您的电子邮箱。"],"success":["Email verified","E-mel disahkan","邮箱已验证"],"successBody":["Your email is confirmed. You can now return to AURELIA and sign in.","E-mel anda telah disahkan. Kembali ke AURELIA dan log masuk.","您的邮箱已确认。现在可以返回 AURELIA 登录。"],"unknown":["Verification status unknown","Status pengesahan belum diketahui","验证状态未知"],"legacy":["Return to AURELIA and try signing in. If AURELIA says your email still needs verification, request a new email and open its link.","Kembali ke AURELIA dan cuba log masuk. Jika e-mel masih perlu disahkan, minta e-mel baharu dan buka pautannya.","请返回 AURELIA 尝试登录。如果应用提示邮箱仍需验证，请重新发送验证邮件并打开新链接。"],"failed":["Email could not be verified","E-mel tidak dapat disahkan","邮箱验证未完成"],"failedBody":["Open the most recent confirmation email. If the link expired or was already used, return to AURELIA to request a new one.","Buka e-mel pengesahan terkini. Jika pautan tamat tempoh atau telah digunakan, kembali ke AURELIA untuk meminta pautan baharu.","请打开最新的验证邮件。如果链接已过期或已使用，请返回 AURELIA 请求新链接。"],"offline":["Check your connection and reopen the link in your confirmation email.","Semak sambungan anda dan buka semula pautan dalam e-mel pengesahan.","请检查网络连接，然后重新打开验证邮件中的链接。"]};
   const locale = (navigator.language || 'en').toLowerCase();
   const language = locale.startsWith('ms') ? 1 : locale.startsWith('zh') ? 2 : 0;
   const label = key => copy[key]?.[language] || '';
@@ -32,7 +33,7 @@
   const token = query.get('token_hash');
   const code = query.get('code');
   const type = query.get('type') || 'email';
-  const change = type === 'email_change';
+
   const button = el('verify');
   const paint = (state, icon, title, body) => {
     el('card').className = 'card ' + state;
@@ -40,53 +41,63 @@
     el('heading').textContent = label(title);
     el('message').textContent = label(body);
   };
-  if (el('back')) el('back').textContent = label('return');
+  const openApp = el('open-app');
+  const help = el('return-help');
+  const appButton = ['Return to AURELIA','Kembali ke AURELIA','返回 AURELIA'][language];
+  openApp.textContent = appButton;
+  help.textContent = [
+    'If the app does not open, open AURELIA on your phone and sign in.',
+    'Jika aplikasi tidak dibuka, buka AURELIA pada telefon anda dan log masuk.',
+    '如果应用未打开，请在手机上打开 AURELIA 并登录。'
+  ][language];
   button.textContent = label('ready');
+  // Remove confirmation data from history before making any other request.
   history.replaceState(null, '', location.pathname);
   const fail = () => paint('error', '!', 'failed', 'failedBody');
+  const showAppLink = () => {
+    openApp.hidden = false;
+    help.hidden = false;
+  };
   if (query.has('error') || hash.has('error') || query.has('error_description') || hash.has('error_description')) {
     fail();
     return;
   }
+  const endpoint = 'https://bfdgzrgeybajylosxxxz.supabase.co/auth/v1';
+  const publishableKey = 'sb_publishable_ORst8Ln04c1HbWhWmXk5CQ_fsGqVtd_';
+
   const verify = async () => {
     button.hidden = true;
     paint('', '…', 'checking');
-    if (!window.supabase) {
-      paint('error', '!', 'unknown', 'offline');
-      return;
-    }
-    const client = window.supabase.createClient('https://bfdgzrgeybajylosxxxz.supabase.co','sb_publishable_ORst8Ln04c1HbWhWmXk5CQ_fsGqVtd_', {auth:{
-      persistSession:false, autoRefreshToken:false, detectSessionInUrl:false, flowType:'pkce',
-    }});
     try {
-      let reply;
-      if (token && ['email','signup','email_change'].includes(type)) {
-        reply = await client.auth.verifyOtp({token_hash:token,type});
-      } else if (hash.get('access_token') && hash.get('refresh_token') && ['signup','email','email_change'].includes(hash.get('type') || type)) {
-        reply = await client.auth.setSession({access_token:hash.get('access_token'),refresh_token:hash.get('refresh_token')});
+      let accessToken = null;
+      if (token && ['email', 'signup'].includes(type)) {
+        const reply = await fetch(endpoint + '/verify', {
+          method: 'POST',
+          headers: {apikey: publishableKey, 'Content-Type': 'application/json'},
+          body: JSON.stringify({token_hash: token, type}),
+          cache: 'no-store',
+        });
+        if (!reply.ok) return fail();
+        accessToken = (await reply.json()).access_token;
+      } else if (['signup', 'email'].includes(hash.get('type')) && hash.has('access_token')) {
+        accessToken = hash.get('access_token');
       } else if (code) {
-        reply = await client.auth.exchangeCodeForSession(code);
-        if (reply.error) {
-          paint('', '?', 'unknown', 'legacy');
-          return;
-        }
-      } else {
-        fail();
-        return;
-      }
-      if (reply.error) throw reply.error;
-      if (change || hash.get('type') === 'email_change') {
-        paint('success', '✓', 'accepted', 'acceptedBody');
-        return;
-      }
-      const confirmed = await client.auth.getUser();
-      if (confirmed.error || !confirmed.data?.user?.email_confirmed_at) {
         paint('', '?', 'unknown', 'legacy');
+        showAppLink();
         return;
       }
+      if (!accessToken) return fail();
+      const headers = {apikey: publishableKey, Authorization: 'Bearer ' + accessToken};
+      const confirmed = await fetch(endpoint + '/user', {headers, cache: 'no-store'});
+      if (!confirmed.ok) return fail();
+      if (!(await confirmed.json()).email_confirmed_at) return fail();
       paint('success', '✓', 'success', 'successBody');
+      showAppLink();
+      // The browser needs no continuing session. Do not store or pass tokens to the app.
+      void fetch(endpoint + '/logout?scope=local', {method: 'POST', headers, cache: 'no-store'})
+        .catch(() => {});
     } catch (_) {
-      fail();
+      paint('error', '!', 'unknown', 'offline');
     }
   };
   if (token) {
