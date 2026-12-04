@@ -64,7 +64,7 @@ async function load(){
   const invited=Math.max(1, Number(guest.party_size)||1);
   $('partySize').max=invited;
   $('partySize').value=guest.attending_party_size|| (invited===1?'1':'');
-  setText('partyHelp',invited===1?'Your invitation includes one seat.':`Your invitation includes up to ${invited} seats.`);
+  setText('partyHelp',invited===1?'Your invitation includes one seat.':`Your family is welcome. This invitation includes up to ${invited} seats total (you plus ${invited - 1}).`);
   updateAttendance(invitation.rsvp_open!==false);
   $('remarks').value=guest.remarks||'';
   if(guest.dietary_requirements){const meal=guest.dietary_requirements.split(' · ')[0];if([...$('meal').options].some(x=>x.value===meal))$('meal').value=meal;}
