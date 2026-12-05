@@ -27,9 +27,10 @@
   const message = document.getElementById('message');
   const button = document.getElementById('verify');
   const query = new URLSearchParams(location.search);
+  const fragment = new URLSearchParams(location.hash.slice(1));
   const tokenHash = query.get('token_hash');
   const type = query.get('type') || 'email';
-  const endpoint = 'https://bfdgzrgeybajylosxxxz.supabase.co/auth/v1/verify';
+  const endpoint = 'https://bfdgzrgeybajylosxxxz.supabase.co/auth/v1';
   const publishableKey = 'sb_publishable_ORst8Ln04c1HbWhWmXk5CQ_fsGqVtd_';
   history.replaceState(null, '', location.pathname);
 
@@ -38,33 +39,57 @@
     heading.textContent = 'This verification link is unavailable';
     message.textContent = 'Return to the Vendor Portal to sign in or request a new verification email.';
   }
-  if (!tokenHash || !/^[\w-]{16,256}$/.test(tokenHash) || !['email','signup'].includes(type)) {
-    invalidLink();
-  } else {
-    button.hidden = false;
-    button.onclick = async () => {
-      button.disabled = true;
-      message.textContent = 'Verifying your business email…';
-      try {
-        const response = await fetch(endpoint, {
+  const signupTypes = ['email', 'signup'];
+  const sessionToken = signupTypes.includes(fragment.get('type')) ? fragment.get('access_token') : null;
+  const useTokenHash = tokenHash && /^[\w-]{16,256}$/.test(tokenHash) && signupTypes.includes(type);
+  const linkHasError = [query, fragment].some(params =>
+    ['error', 'error_code', 'error_description'].some(key => params.has(key)));
+
+  async function verify() {
+    button.disabled = true;
+    message.textContent = 'Verifying your business email…';
+    try {
+      let accessToken = sessionToken;
+      if (!accessToken && useTokenHash) {
+        const response = await fetch(endpoint + '/verify', {
           method: 'POST', cache: 'no-store',
           headers: { apikey: publishableKey, 'Content-Type': 'application/json' },
           body: JSON.stringify({ type, token_hash: tokenHash })
         });
         if (response.status >= 500 || response.status === 429) throw new Error('Try again');
-        if (!response.ok || !(await response.json()).user?.email_confirmed_at) {
-          invalidLink();
-          return;
-        }
-        button.hidden = true;
-        heading.textContent = 'Business email verified';
-        message.textContent = 'Return to the Vendor Portal and sign in to continue your vendor application.';
-      } catch (_) {
-        message.textContent = 'Verification is temporarily unavailable. Try again.';
-      } finally {
-        button.disabled = false;
+        if (!response.ok) return invalidLink();
+        accessToken = (await response.json()).access_token;
       }
-    };
+      if (!accessToken) return invalidLink();
+
+      const headers = { apikey: publishableKey, Authorization: 'Bearer ' + accessToken };
+      const response = await fetch(endpoint + '/user', { headers, cache: 'no-store' });
+      if (response.status >= 500 || response.status === 429) throw new Error('Try again');
+      if (!response.ok || !(await response.json()).email_confirmed_at) return invalidLink();
+
+      button.hidden = true;
+      heading.textContent = 'Business email verified';
+      message.textContent = 'Return to the Vendor Portal and sign in to continue your vendor application.';
+      void fetch(endpoint + '/logout?scope=local', { method: 'POST', headers, cache: 'no-store' })
+        .catch(() => {});
+    } catch (_) {
+      message.textContent = 'Verification is temporarily unavailable. Try again.';
+      button.textContent = 'Try again';
+      button.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  if (linkHasError || (!sessionToken && !useTokenHash)) {
+    invalidLink();
+  } else {
+    button.onclick = verify;
+    if (sessionToken) {
+      void verify();
+    } else {
+      button.hidden = false;
+    }
   }
 </script>
 </body>
