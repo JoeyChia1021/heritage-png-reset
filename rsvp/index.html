@@ -15,7 +15,7 @@ textarea{min-height:88px;resize:vertical}button{width:100%;margin-top:20px;min-h
 </style></head><body><main><div class="brand">AURELIA</div><section class="card" id="loading">Opening your personal invitation…</section>
 <section class="invite hidden" id="invitation"><img id="photo" class="photo hidden" alt="Invitation photo"><div class="decor">❧</div><div class="eyebrow">The Wedding Celebration</div><h1 id="names"></h1><div class="line"><div class="date" id="wdate"></div><div id="venue"></div></div><p class="copy" id="message"></p><div class="help" id="dress"></div><p><a id="directions" class="hidden" target="_blank" rel="noopener noreferrer">View venue directions</a></p><div class="decor">❧</div></section>
 <section class="card hidden" id="rsvp"><h2>Will you join us?</h2><p id="greeting"></p><p class="hint" id="deadlineNotice">Your RSVP deadline will appear here.</p><p class="help" id="editNotice" style="border-left:3px solid #a78569;padding:10px 12px;background:#fffaf2">You can return to this private invitation link and update your attendance, meal preference or notes as many times as needed before the deadline. After it closes, contact the couple directly.</p><form id="reply"><label for="attendance">Attendance *</label><select id="attendance" required><option value="">Select your response</option><option value="accepted">Accept</option><option value="declined">Decline</option></select>
-<div id="party" class="hidden"><label for="partySize">How many people will attend, including you? *</label><input id="partySize" type="number" inputmode="numeric" min="1" step="1" disabled aria-describedby="partyHelp"><p id="partyHelp" class="help"></p></div>
+<div id="party" class="hidden"><label for="partySize">How many people will attend, including you? *</label><select id="partySize" disabled aria-describedby="partyHelp"><option value="">Select your total</option></select><p id="partyHelp" class="help"></p></div>
 <div id="diet"><label for="meal">Catering preference *</label><select id="meal"><option>No preference</option><option>Vegetarian</option><option>Non-vegetarian</option><option>Halal</option><option>Other</option></select><label for="allergies">Food allergies or restrictions (optional)</label><input id="allergies" maxlength="250" placeholder="e.g. Peanuts, shellfish"></div>
 <label for="remarks">Additional remarks (optional)</label><textarea id="remarks" maxlength="800" placeholder="Anything the couple should know?"></textarea><div id="status" aria-live="polite"></div><button id="submit" type="submit">Submit RSVP response</button><p class="help">This invitation link is private. You can update your response using the same link.</p></form></section></main><script src="config.js"></script><script>
 (()=>{'use strict';
@@ -62,8 +62,13 @@ async function load(){
   if(invitation.image_url){$('photo').src=invitation.image_url;$('photo').classList.remove('hidden');$('photo').onerror=()=>$('photo').classList.add('hidden');}
   if(guest.status==='accepted'||guest.status==='declined')$('attendance').value=guest.status;
   const invited=Math.max(1, Number(guest.party_size)||1);
-  $('partySize').max=invited;
-  $('partySize').value=guest.attending_party_size|| (invited===1?'1':'');
+  const choices=document.createDocumentFragment();
+  choices.append(new Option('Select your total',''));
+  for(let count=1;count<=invited;count++){
+    choices.append(new Option(count===1?'1 (just me)':`${count} (me + ${count-1})`,String(count)));
+  }
+  $('partySize').replaceChildren(choices);
+  $('partySize').value=guest.attending_party_size>0 ? String(guest.attending_party_size) : (invited===1?'1':'');
   setText('partyHelp',invited===1?'Your invitation includes one seat.':`Your family is welcome. This invitation includes up to ${invited} seats total (you plus ${invited - 1}).`);
   updateAttendance(invitation.rsvp_open!==false);
   $('remarks').value=guest.remarks||'';
@@ -73,7 +78,7 @@ async function load(){
 }
 $('reply').addEventListener('submit',async e=>{
  e.preventDefault();const button=$('submit');button.disabled=true;setText('status','Saving your reply…');
- try {const body={token,attendance:$('attendance').value,attending_party_size:$('attendance').value==='accepted'?$('partySize').valueAsNumber:0,meal:$('meal').value,allergies:$('allergies').value,remarks:$('remarks').value};
+ try {const body={token,attendance:$('attendance').value,attending_party_size:$('attendance').value==='accepted'?Number($('partySize').value):0,meal:$('meal').value,allergies:$('allergies').value,remarks:$('remarks').value};
   const response=await fetch(endpoint,{method:'POST',headers:{'content-type':'application/json'},cache:'no-store',body:JSON.stringify(body)});
   const data=await response.json();if(!response.ok)throw Error(data.error||'Your reply could not be saved.');
   alertText(`Thank you! Your ${data.attendance==='accepted'?'acceptance':'decline'} has been saved. You can update it here later.`,'ok');
