@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Verify business email | AURELIA</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f8f4ef;color:#352923;font:16px/1.5 system-ui,sans-serif}
+    main{max-width:530px;padding:32px;border:1px solid #e6dcd2;border-radius:24px;background:white;box-shadow:0 15px 40px #3e312015}
+    .brand{color:#795a48;font-weight:700;letter-spacing:.16em}
+    h1{font:700 2rem/1.15 Georgia,serif}
+    button{background:#40332c;color:white;padding:12px 18px;border:0;border-radius:12px;font:inherit;cursor:pointer}
+    button:disabled{opacity:.65;cursor:wait}
+  </style>
+</head>
+<body>
+<main>
+  <p class="brand">AURELIA VENDOR PORTAL</p>
+  <h1 id="heading">Verify your business email</h1>
+  <p id="message" role="status" aria-live="polite">Verify this email address to continue your vendor application.</p>
+  <button type="button" id="verify" hidden>Verify business email</button>
+</main>
+<script>
+  const heading = document.getElementById('heading');
+  const message = document.getElementById('message');
+  const button = document.getElementById('verify');
+  const query = new URLSearchParams(location.search);
+  const tokenHash = query.get('token_hash');
+  const type = query.get('type') || 'email';
+  const endpoint = 'https://bfdgzrgeybajylosxxxz.supabase.co/auth/v1/verify';
+  const publishableKey = 'sb_publishable_ORst8Ln04c1HbWhWmXk5CQ_fsGqVtd_';
+  history.replaceState(null, '', location.pathname);
+
+  function invalidLink() {
+    button.hidden = true;
+    heading.textContent = 'This verification link is unavailable';
+    message.textContent = 'Return to the Vendor Portal to sign in or request a new verification email.';
+  }
+  if (!tokenHash || !/^[\w-]{16,256}$/.test(tokenHash) || !['email','signup'].includes(type)) {
+    invalidLink();
+  } else {
+    button.hidden = false;
+    button.onclick = async () => {
+      button.disabled = true;
+      message.textContent = 'Verifying your business email…';
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST', cache: 'no-store',
+          headers: { apikey: publishableKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type, token_hash: tokenHash })
+        });
+        if (response.status >= 500 || response.status === 429) throw new Error('Try again');
+        if (!response.ok || !(await response.json()).user?.email_confirmed_at) {
+          invalidLink();
+          return;
+        }
+        button.hidden = true;
+        heading.textContent = 'Business email verified';
+        message.textContent = 'Return to the Vendor Portal and sign in to continue your vendor application.';
+      } catch (_) {
+        message.textContent = 'Verification is temporarily unavailable. Try again.';
+      } finally {
+        button.disabled = false;
+      }
+    };
+  }
+</script>
+</body>
+</html>
